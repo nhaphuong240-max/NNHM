@@ -294,7 +294,15 @@ export class EsignLinkService {
     documentUrl?: string;
   }): Promise<void> {
     const sourceId = `ESIGN_COMPLETION:${input.contractId}:${input.signerId}`;
-    const templateId = input.dest.channel === 'EMAIL' ? EMAIL_TEMPLATES.COMPLETION : SMS_TEMPLATES.COMPLETION;
+    const hasDocumentUrl = Boolean(input.documentUrl?.trim());
+    const templateId =
+      input.dest.channel === 'EMAIL'
+        ? hasDocumentUrl
+          ? EMAIL_TEMPLATES.COMPLETION_DOWNLOAD
+          : EMAIL_TEMPLATES.COMPLETION
+        : hasDocumentUrl
+          ? SMS_TEMPLATES.COMPLETION_DOWNLOAD
+          : SMS_TEMPLATES.COMPLETION;
     const runner = this.dataSource.createQueryRunner();
     await runner.connect();
     await runner.startTransaction();

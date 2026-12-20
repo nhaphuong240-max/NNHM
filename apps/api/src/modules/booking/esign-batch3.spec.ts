@@ -146,8 +146,12 @@ describe('esign batch 3', () => {
   it('keeps a completion template with documentUrl and without otp or token', () => {
     expect(EMAIL_TEMPLATE_COPY[EMAIL_TEMPLATES.COMPLETION]).not.toMatch(/\{\{otp\}\}/);
     expect(SMS_TEMPLATE_COPY[SMS_TEMPLATES.COMPLETION]).not.toMatch(/\{\{otp\}\}/);
-    expect(EMAIL_TEMPLATE_COPY[EMAIL_TEMPLATES.COMPLETION]).toMatch(/\{\{documentUrl\}\}/);
-    expect(SMS_TEMPLATE_COPY[SMS_TEMPLATES.COMPLETION]).toMatch(/\{\{documentUrl\}\}/);
+    expect(EMAIL_TEMPLATE_COPY[EMAIL_TEMPLATES.COMPLETION]).not.toMatch(/Download:/i);
+    expect(EMAIL_TEMPLATE_COPY[EMAIL_TEMPLATES.COMPLETION]).not.toMatch(/\{\{documentUrl\}\}/);
+    expect(SMS_TEMPLATE_COPY[SMS_TEMPLATES.COMPLETION]).not.toMatch(/Tai:/);
+    expect(SMS_TEMPLATE_COPY[SMS_TEMPLATES.COMPLETION]).not.toMatch(/\{\{documentUrl\}\}/);
+    expect(EMAIL_TEMPLATE_COPY[EMAIL_TEMPLATES.COMPLETION_DOWNLOAD]).toMatch(/\{\{documentUrl\}\}/);
+    expect(SMS_TEMPLATE_COPY[SMS_TEMPLATES.COMPLETION_DOWNLOAD]).toMatch(/\{\{documentUrl\}\}/);
     expect(EMAIL_TEMPLATE_COPY[EMAIL_TEMPLATES.COMPLETION]).toMatch(/\{\{buyer_name\}\}/);
   });
 
@@ -525,9 +529,8 @@ describe('esign batch 3', () => {
     expect(JSON.stringify(deliver.mock.calls)).not.toContain('Last Signer');
   });
 
-  it('keeps completion enqueue params free of a download URL and signing token', async () => {
-    const captured: Array<Record<string, unknown>> = [];
-    const links = new EsignLinkService(
+  function completionLinks(captured: Array<{ templateId?: string; params: Record<string, unknown> }>) {
+    return new EsignLinkService(
       {} as never,
       {} as never,
       {} as never,
@@ -548,12 +551,12 @@ describe('esign batch 3', () => {
       {
         assertReady: jest.fn(),
         isSandbox: () => true,
-        send: jest.fn(async (_tenant: string, input: { params: Record<string, unknown> }) => {
-          captured.push(input.params);
+        send: jest.fn(async (_tenant: string, input: { templateId: string; params: Record<string, unknown> }) => {
+          captured.push(input);
           return { status: 'SENT', deliveryId: 'eml_1', sandbox: true };
         }),
-        completeQueued: jest.fn(async (_tenant: string, _id: string, input: { params: Record<string, unknown> }) => {
-          captured.push(input.params);
+        completeQueued: jest.fn(async (_tenant: string, _id: string, input: { templateId: string; params: Record<string, unknown> }) => {
+          captured.push(input);
           return { status: 'SENT', deliveryId: 'eml_1', sandbox: true };
         }),
         markFailed: jest.fn(),
@@ -562,6 +565,11 @@ describe('esign batch 3', () => {
       {} as never,
       {} as never,
     );
+  }
+
+  it('keeps completion enqueue params free of a download URL and signing token', async () => {
+    const captured: Array<{ templateId?: string; params: Record<string, unknown> }> = [];
+    const links = completionLinks(captured);
     await links.deliverCompletionCopy({
       tenantId: 'ten_b',
       dest: { channel: 'EMAIL', value: 'a@b.c' },
@@ -571,9 +579,26 @@ describe('esign batch 3', () => {
       signerId: 'ssgn_1',
     });
     expect(captured.length).toBeGreaterThan(0);
+    expect(captured.every((row) => row.templateId === EMAIL_TEMPLATES.COMPLETION)).toBe(true);
     expect(JSON.stringify(captured)).toContain('Thu');
     expect(JSON.stringify(captured)).not.toContain('documentUrl');
     expect(JSON.stringify(captured)).not.toContain('/documents/');
     expect(JSON.stringify(captured)).not.toContain('v1s.');
+  });
+
+  it('uses the download completion template when a document URL is present', async () => {
+    const captured: Array<{ templateId?: string; params: Record<string, unknown> }> = [];
+    const links = completionLinks(captured);
+    await links.deliverCompletionCopy({
+      tenantId: 'ten_b',
+      dest: { channel: 'EMAIL', value: 'a@b.c' },
+      buyerName: 'Thu',
+      contractId: 'ctr_b',
+      documentId: 'doc_1',
+      signerId: 'ssgn_1',
+      documentUrl: 'https://api.example.test/api/v1/esign-downloads/ab',
+    });
+    expect(captured.every((row) => row.templateId === EMAIL_TEMPLATES.COMPLETION_DOWNLOAD)).toBe(true);
+    expect(JSON.stringify(captured)).toContain('esign-downloads');
   });
 });
