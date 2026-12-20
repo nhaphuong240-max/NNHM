@@ -8,7 +8,7 @@ import { AuditService } from '../audit/audit.service';
 import { RailResolverService } from '../tenant-config/rail-resolver.service';
 import { SmsProviderClient } from './sms-provider.client';
 import { SmsService } from './sms.service';
-import { SMS_TEMPLATES } from './sms.types';
+import { SMS_TEMPLATE_COPY, SMS_TEMPLATES } from './sms.types';
 
 const TENANT = 'ten_dev_01';
 
@@ -144,5 +144,27 @@ describe('SmsService', () => {
   it('refuses e-sign send when SMS_SANDBOX is empty', async () => {
     (service as unknown as { config: { get: jest.Mock } }).config.get.mockImplementation(() => '');
     await expect(service.assertEsignReady(TENANT)).rejects.toBeInstanceOf(UnprocessableEntityException);
+  });
+});
+
+function renderSms(copy: string, params: Record<string, string>): string {
+  return copy.replace(/\{\{(\w+)\}\}/g, (_m, key: string) => params[key] ?? '');
+}
+
+describe('sms completion templates', () => {
+  it('omits Tai when there is no document URL', () => {
+    const body = renderSms(SMS_TEMPLATE_COPY[SMS_TEMPLATES.COMPLETION], { buyer_name: 'Thu' });
+    expect(body).toContain('Thu');
+    expect(body).not.toMatch(/Tai:/);
+    expect(body).not.toContain('{{documentUrl}}');
+  });
+
+  it('includes Tai when a document URL is present', () => {
+    const body = renderSms(SMS_TEMPLATE_COPY[SMS_TEMPLATES.COMPLETION_DOWNLOAD], {
+      buyer_name: 'Thu',
+      documentUrl: 'https://api.example.test/api/v1/esign-downloads/ab',
+    });
+    expect(body).toMatch(/Tai:/);
+    expect(body).toContain('https://api.example.test/api/v1/esign-downloads/ab');
   });
 });
